@@ -1468,18 +1468,58 @@ buy: (cat, id, cost) => {
     }
 };
 
+/* --- UPDATED INPUT SYSTEM (FIXED FOR IPAD) --- */
 const Input = {
     keys: { left: false, right: false, up: false, down: false, space: false },
     touchX: null, touchY: null, touching: false,
     init: () => {
-        window.addEventListener('keydown', e => { if(e.key==='ArrowLeft'||e.key==='a')Input.keys.left=true; if(e.key==='ArrowRight'||e.key==='d')Input.keys.right=true; if(e.key==='ArrowUp'||e.key==='w')Input.keys.up=true; if(e.key==='ArrowDown'||e.key==='s')Input.keys.down=true; if(e.key===' ')Input.keys.space=true; if(e.key==='p'||e.key==='Escape') { if(Game.active) Game.togglePause(); } });
-        window.addEventListener('keyup', e => { if(e.key==='ArrowLeft'||e.key==='a')Input.keys.left=false; if(e.key==='ArrowRight'||e.key==='d')Input.keys.right=false; if(e.key==='ArrowUp'||e.key==='w')Input.keys.up=false; if(e.key==='ArrowDown'||e.key==='s')Input.keys.down=false; if(e.key===' ')Input.keys.space=false; });
+        window.addEventListener('keydown', e => { 
+            if(e.key==='ArrowLeft'||e.key==='a')Input.keys.left=true; 
+            if(e.key==='ArrowRight'||e.key==='d')Input.keys.right=true; 
+            if(e.key==='ArrowUp'||e.key==='w')Input.keys.up=true; 
+            if(e.key==='ArrowDown'||e.key==='s')Input.keys.down=true; 
+            if(e.key===' ')Input.keys.space=true; 
+            if(e.key==='p'||e.key==='Escape') { if(Game.active) Game.togglePause(); } 
+        });
+        window.addEventListener('keyup', e => { 
+            if(e.key==='ArrowLeft'||e.key==='a')Input.keys.left=false; 
+            if(e.key==='ArrowRight'||e.key==='d')Input.keys.right=false; 
+            if(e.key==='ArrowUp'||e.key==='w')Input.keys.up=false; 
+            if(e.key==='ArrowDown'||e.key==='s')Input.keys.down=false; 
+            if(e.key===' ')Input.keys.space=false; 
+        });
+        
         const c = document.getElementById('gameCanvas');
-        c.addEventListener('touchstart', e => { e.preventDefault(); Input.touching=true; Input.touchX=e.touches[0].clientX; Input.touchY=e.touches[0].clientY; });
-        c.addEventListener('touchmove', e => { e.preventDefault(); Input.touchX=e.touches[0].clientX; Input.touchY=e.touches[0].clientY; });
-        c.addEventListener('touchend', e => { e.preventDefault(); Input.touching=false; Input.touchX=null; Input.touchY=null; });
+        // iPad Fix: Capture initial and moving touches without resetting abruptly
+        c.addEventListener('touchstart', e => { 
+            e.preventDefault(); 
+            Input.touching = true; 
+            Input.touchX = e.touches[0].clientX; 
+            Input.touchY = e.touches[0].clientY; 
+        }, {passive: false});
+        
+        c.addEventListener('touchmove', e => { 
+            e.preventDefault(); 
+            Input.touchX = e.touches[0].clientX; 
+            Input.touchY = e.touches[0].clientY; 
+        }, {passive: false});
+        
+        c.addEventListener('touchend', e => { 
+            e.preventDefault(); 
+            Input.touching = false;
+            // iPad Fix: We no longer set touchX/Y to null immediately. 
+            // This stops the ship from "snapping" or acting crazy when switching hands.
+        }, {passive: false});
     }
 };
+
+/* --- SLOWED SPEED & NO-DAMAGE COLLISION UPDATE --- */
+// Apply these specific values inside your Game.spawnEntity function:
+// Word speed: Math.random() * 0.2 + 0.2
+// Alien vy: 0.8 + Math.random()
+
+// Apply this logic inside your Game.update loop:
+// if(e.type === 'alien' && Math.abs(e.x - p.x) < (e.w/2 + 20) && Math.abs(e.y - p.y) < (e.h/2 + 20)) { ... }
 
 window.onload = Game.init;
 </script>
