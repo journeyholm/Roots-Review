@@ -508,8 +508,7 @@ const State = {
     upgrades: { maxHp: 3, scavenger: false, magnet: false, godMode: false },
     activeFilter: '',
     codex: {}, difficulty: 'beginner',
-    pet: { active: false, type: 'none', level: 1, xp: 0, stats: { life: 0, time: 0, force: 0 } },
-    // NEW: BOSS & VOICE DATA
+pet: { active: false, type: 'none', level: 0, xp: 0, stats: { life: 0, time: 0, force: 0 } },    // NEW: BOSS & VOICE DATA
     boss: { active: false, type: 0, hp: 0, maxHp: 100, x: 0, y: 0, vx: 2, timer: 0 },
     voice: { enabled: true, rate: 1.0, pitch: 1.0 }
 };
@@ -532,9 +531,21 @@ const ShopItems = {
         { id: 'scav', name: 'SCAVENGER', cost: 2000, desc: "Drops are worth 2x." },
         { id: 'magnet', name: 'COIN MAGNET', cost: 2500, desc: "Requires COMMANDER Rank." }
     ],
-    pets: [
-        { id: 'pet_lvl2', name: 'EVOLUTION II', cost: 5000, desc: "Enhances buddy size and glow. Faster cooldowns." },
-        { id: 'pet_lvl3', name: 'EVOLUTION III', cost: 15000, desc: "Ultimate form. Maximum ability efficiency." }
+pets: [
+        // FORCE TYPE (Drone)
+        { id: 'drone_1', name: 'DRONE CORE', cost: 1500, desc: "OFFENSIVE: Fires at aliens. Unlock to begin evolution." },
+        { id: 'drone_2', name: 'DRONE EVOLUTION II', cost: 6000, desc: "Faster fire rate and improved targeting." },
+        { id: 'drone_3', name: 'DRONE EVOLUTION III', cost: 20000, desc: "MAX: Rapid-fire plasma bolts." },
+        
+        // LIFE TYPE (Wisp)
+        { id: 'wisp_1', name: 'WISP CORE', cost: 1500, desc: "DEFENSIVE: Heals your shields. Unlock to begin evolution." },
+        { id: 'wisp_2', name: 'WISP EVOLUTION II', cost: 6000, desc: "Faster healing cycles." },
+        { id: 'wisp_3', name: 'WISP EVOLUTION III', cost: 20000, desc: "MAX: Rapid shield regeneration." },
+        
+        // TIME TYPE (Cube)
+        { id: 'cube_1', name: 'CUBE CORE', cost: 1500, desc: "SUPPORT: Slows down all enemies. Unlock to begin evolution." },
+        { id: 'cube_2', name: 'CUBE EVOLUTION II', cost: 6000, desc: "Stronger temporal slowing field." },
+        { id: 'cube_3', name: 'CUBE EVOLUTION III', cost: 20000, desc: "MAX: Significant enemy speed reduction." }
     ]
 };
 
@@ -548,11 +559,15 @@ const PetSystem = {
     },
     init: () => { PetSystem.x = Game.width/2; PetSystem.y = Game.height-100; },
     
-    feed: (word) => {
+feed: (word) => {
         if(State.pet.type !== 'none' && State.pet.level < 3) {
             State.pet.xp += 10;
-            if(State.pet.xp >= 100 * State.pet.level) {
-                State.pet.level++; State.pet.xp = 0; AudioSys.powerup();
+            // XP Requirement increased: Level 1 needs 200XP, Level 2 needs 500XP
+            let xpNeeded = State.pet.level === 1 ? 200 : 500;
+            if(State.pet.xp >= xpNeeded) {
+                State.pet.level++;
+                State.pet.xp = 0; 
+                AudioSys.powerup();
                 Game.particles.push({x:PetSystem.x, y:PetSystem.y, vx:0, vy:-1, life:60, color:'#fff', type:'text', text:"LEVEL UP!"});
             }
             return;
@@ -576,24 +591,42 @@ const PetSystem = {
         }
     },
 
-    update: () => {
-        if(State.pet.type === 'none' && State.pet.stats.life + State.pet.stats.time + State.pet.stats.force < 1) return;
-        const targetX = Game.player.x - 50; const targetY = Game.player.y - 20;
-        PetSystem.x += (targetX - PetSystem.x) * 0.08; PetSystem.y += (targetY - PetSystem.y) * 0.08;
+update: () => {
+        if(!State.pet.active || (State.pet.type === 'none' && State.pet.stats.life + State.pet.stats.time + State.pet.stats.force < 1)) return;
+        
+        const targetX = Game.player.x - 50; 
+        const targetY = Game.player.y - 20;
+        PetSystem.x += (targetX - PetSystem.x) * 0.08;
+        PetSystem.y += (targetY - PetSystem.y) * 0.08;
+        
         if(!State.pet.active) return;
         PetSystem.cooldown--;
+
+        // Only process offensive Drone behavior
         if(State.pet.type === 'drone' && PetSystem.cooldown <= 0) {
-            let fireRate = 120 - (State.pet.level * 30);
-            if(Game.enemies.length > 0) {
-                let target = Game.enemies[0];
+            // FIRE RATE HALVED: Doubled delay from 120 to 240
+            let fireRate = 240 - (State.pet.level * 60); 
+            
+            // TARGETING FIXED: Buddy now searches for 'alien' types only
+            let target = Game.enemies.find(e => e.type === 'alien');
+            
+            if(target) {
                 let angle = Math.atan2(target.y - PetSystem.y, target.x - PetSystem.x);
-                Game.bullets.push({ x:PetSystem.x, y:PetSystem.y, vx:Math.cos(angle)*10, speed:-Math.sin(angle)*10, color:'#ff3131' });
+                Game.bullets.push({ 
+                    x: PetSystem.x, 
+                    y: PetSystem.y, 
+                    vx: Math.cos(angle)*10, 
+                    speed: -Math.sin(angle)*10, 
+                    color: '#ff3131',
+                    isPetBullet: true 
+                });
                 PetSystem.cooldown = fireRate;
             }
         } else if(State.pet.type === 'wisp' && PetSystem.cooldown <= 0) {
             if(Game.player.hp < Game.player.maxHp) {
                 let healRate = 1000 - (State.pet.level * 200);
-                Game.player.hp++; UI.updateShields(); 
+                Game.player.hp++; 
+                UI.updateShields(); 
                 Game.particles.push({x:PetSystem.x, y:PetSystem.y, vx:0, vy:-1, life:60, color:'#0f0', type:'text', text:"HEAL"});
                 PetSystem.cooldown = healRate;
             }
@@ -897,15 +930,25 @@ if(!State.boss.active && !Game.inWarp && Game.score > 0 && Game.score % 2000 ===
 
         // WARP MODE LOGIC
         if(Game.inWarp) {
-Game.bgOffset += 15; // Reduced from 20 for a slower visual drift            Game.warpTimer--; Game.warpSpawnTimer++;
-            if(Game.warpSpawnTimer > 10) {
+            Game.bgOffset += 10; // Slower visual drift
+            Game.warpTimer--; 
+            Game.warpSpawnTimer++;
+            
+            if(Game.warpSpawnTimer > 15) {
                 Game.warpSpawnTimer = 0;
-                if(Math.random() < 0.7) { Game.drops.push({ x: Math.random()*Game.width, y: -20, vx: 0, vy: 4, val: 50, type: 'coin' }); } 
-                else { Game.enemies.push({ type: 'asteroid', x: Math.random()*Game.width, y: -50, w: 40, h: 40, vy: 6, hp: 999 }); }
+                if(Math.random() < 0.7) { 
+                    Game.drops.push({ x: Math.random()*Game.width, y: -20, vx: 0, vy: 3, val: 50, type: 'coin' });
+                } else { 
+                    Game.enemies.push({ type: 'asteroid', x: Math.random()*Game.width, y: -50, w: 40, h: 40, vy: 4, hp: 999 });
+                }
             }
-            if(Game.warpTimer <= 0) {
-                Game.inWarp = false; document.getElementById('warp-msg').classList.add('hidden');
+
+if(Game.warpTimer <= 0) {
+                Game.inWarp = false; 
+                document.getElementById('warp-msg').classList.add('hidden');
+                // CLEANUP: Force all asteroids to vanish immediately
                 Game.enemies = Game.enemies.filter(e => e.type !== 'asteroid');
+                VoiceSys.speak("WARP COMPLETE. RESUMING MISSION.");
             }
         } else {
             Game.bgOffset += (Game.feverActive ? 8 : 2);
@@ -913,11 +956,13 @@ Game.bgOffset += 15; // Reduced from 20 for a slower visual drift            Gam
         }
         
         // Check Warp Trigger (Every ~1500 frames approx 25s)
-// Trigger every 3600 frames (60 seconds)
-if(!Game.inWarp && Game.waveCount % 3600 === 0 && Game.waveCount > 0) {
-    Game.inWarp = true;
-    Game.warpTimer = 600; // Still 10 seconds (600 / 60fps)
-            document.getElementById('warp-msg').classList.remove('hidden'); AudioSys.warp();
+// Trigger every 3600 frames (60 seconds) for 600 frames (10 seconds)
+        if(!Game.inWarp && Game.waveCount % 3600 === 0 && Game.waveCount > 0) {
+            Game.inWarp = true;
+            Game.warpTimer = 600; 
+            document.getElementById('warp-msg').classList.remove('hidden'); 
+            AudioSys.warp();
+            // Clear standard enemies to prevent overlaps
             Game.enemies = []; Game.bullets = []; Game.enemyBullets = [];
         }
 
@@ -1126,8 +1171,10 @@ if(e.type === 'alien' && Math.abs(e.x - p.x) < (e.w/2 + 20) && Math.abs(e.y - p.
 
     createExplosion: (x, y, c) => { for(let i=0; i<20; i++) Game.particles.push({x:x, y:y, vx:(Math.random()-0.5)*10, vy:(Math.random()-0.5)*10, life:20+Math.random()*15, color:c, type:'spark'}); },
 
-    draw: () => {
-        const ctx = Game.ctx; ctx.fillStyle = '#050510'; ctx.fillRect(0, 0, Game.width, Game.height);
+draw: () => {
+        const ctx = Game.ctx; 
+        ctx.fillStyle = '#050510'; 
+        ctx.fillRect(0, 0, Game.width, Game.height);
         
         // --- 1. STARS ---
         ctx.fillStyle = '#fff';
@@ -1139,12 +1186,14 @@ if(e.type === 'alien' && Math.abs(e.x - p.x) < (e.w/2 + 20) && Math.abs(e.y - p.
         
         // --- 2. GRID ---
         if(!Game.inWarp) {
-            ctx.strokeStyle = Game.feverActive ? 'rgba(255,255,255,0.3)' : 'rgba(255, 0, 255, 0.2)'; ctx.lineWidth = 1; ctx.beginPath();
+            ctx.strokeStyle = Game.feverActive ? 'rgba(255,255,255,0.3)' : 'rgba(255, 0, 255, 0.2)'; 
+            ctx.lineWidth = 1; ctx.beginPath();
             for(let i=0; i<=Game.width; i+=100) { ctx.moveTo(i, Game.height); ctx.lineTo(Game.width/2 + (i-Game.width/2)*0.1, Game.height*0.3); }
             for(let i=0; i<10; i++) { let y = (Game.height*0.35) + ((i * 70 + Game.bgOffset) % (Game.height * 0.65)); ctx.moveTo(0, y); ctx.lineTo(Game.width, y); }
             ctx.stroke();
         }
-        ctx.globalAlpha = 1; if(!Game.active) return;
+        ctx.globalAlpha = 1; 
+        if(!Game.active) return;
 
         // --- 3. PLAYER ---
         Game.player.trails.forEach(t => {
@@ -1152,139 +1201,35 @@ if(e.type === 'alien' && Math.abs(e.x - p.x) < (e.w/2 + 20) && Math.abs(e.y - p.
             ctx.beginPath(); ctx.arc(t.x, t.y, Game.feverActive?8:4, 0, Math.PI*2); ctx.fill();
         });
         
-        ctx.save(); ctx.translate(Game.player.x, Game.player.y);
+        ctx.save(); 
+        ctx.translate(Game.player.x, Game.player.y);
         if(Game.feverActive) {
-            ctx.shadowBlur = 30; ctx.shadowColor = '#fff'; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0, 0, 25, 0, Math.PI*2); ctx.fill();
-            ctx.strokeStyle = `rgba(255,0,255,${Math.random()})`; ctx.beginPath(); ctx.arc(0, 0, 30 + Math.random()*10, 0, Math.PI*2); ctx.stroke();
+            ctx.shadowBlur = 30; ctx.shadowColor = '#fff'; ctx.fillStyle = '#fff'; 
+            ctx.beginPath(); ctx.arc(0, 0, 25, 0, Math.PI*2); ctx.fill();
+            ctx.strokeStyle = `rgba(255,0,255,${Math.random()})`; 
+            ctx.beginPath(); ctx.arc(0, 0, 30 + Math.random()*10, 0, Math.PI*2); ctx.stroke();
         } else {
-            ctx.rotate(Game.player.vx * 0.05); ctx.shadowBlur = 15; ctx.shadowColor = Game.activeAbility === 'ghost' ? '#a0a' : '#00f3ff';
-            ctx.fillStyle = '#000'; ctx.strokeStyle = Game.activeAbility === 'ghost' ? '#a0a' : '#00f3ff'; ctx.lineWidth = 2;
+            ctx.rotate(Game.player.vx * 0.05); ctx.shadowBlur = 15; 
+            ctx.shadowColor = Game.activeAbility === 'ghost' ? '#a0a' : '#00f3ff';
+            ctx.fillStyle = '#000'; ctx.strokeStyle = Game.activeAbility === 'ghost' ? '#a0a' : '#00f3ff'; 
+            ctx.lineWidth = 2;
             if(State.totalXp >= 250000) ctx.strokeStyle = '#ffd700'; 
             ctx.beginPath(); ctx.moveTo(0, -25); ctx.lineTo(15, 10); ctx.lineTo(15, 20); ctx.lineTo(5, 15); ctx.lineTo(0, 25); ctx.lineTo(-5, 15); ctx.lineTo(-15, 20); ctx.lineTo(-15, 10); ctx.closePath();
             ctx.fill(); ctx.stroke();
             if(Game.activeAbility === 'shield') { ctx.strokeStyle='#0f0'; ctx.beginPath(); ctx.arc(0,0,40,0,Math.PI*2); ctx.stroke(); }
         }
-        ctx.restore(); ctx.shadowBlur = 0;
-
-// --- 4. DRAW PET & BOSS ---
-draw: (ctx) => {
-        if(State.pet.type === 'none' && State.pet.stats.life + State.pet.stats.time + State.pet.stats.force < 1) return;
-        
-        ctx.save();
-        ctx.translate(PetSystem.x, PetSystem.y);
-        
-        // 1. Draw Pulsing Aura
-        const pulse = Math.sin(Date.now() / 200) * 5;
-        const size = (10 + (State.pet.level * 5)) + pulse;
-        let color = State.pet.type === 'wisp' ? '#00ff41' : (State.pet.type === 'cube' ? '#00f3ff' : '#ff3131');
-        if(State.pet.type === 'none') color = '#fff';
-
-        ctx.shadowBlur = 15 + pulse;
-        ctx.shadowColor = color;
-        ctx.globalAlpha = 0.3;
-        ctx.fillStyle = color;
-        ctx.beginPath();
-        ctx.arc(0, 0, size * 1.5, 0, Math.PI * 2);
-        ctx.fill();
-
-        // 2. Draw Core Body based on Level
-        ctx.globalAlpha = 1.0;
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = '#fff';
-        
-        if (State.pet.type === 'cube') {
-            ctx.rotate(Date.now() / 500);
-            ctx.strokeRect(-size/2, -size/2, size, size);
-            if(State.pet.level > 1) ctx.strokeRect(-size/4, -size/4, size/2, size/2); // Double cube at Lvl 2+
-        } else if (State.pet.type === 'wisp') {
-            ctx.beginPath();
-            ctx.moveTo(0, -size);
-            for(let i=0; i<6; i++) {
-                let angle = (Math.PI*2/6)*i;
-                ctx.lineTo(Math.cos(angle)*size, Math.sin(angle)*size);
-            }
-            ctx.closePath();
-            ctx.stroke();
-        } else { // Drone/Force
-            ctx.beginPath();
-            ctx.moveTo(0, -size);
-            ctx.lineTo(size, size);
-            ctx.lineTo(-size, size);
-            ctx.closePath();
-            ctx.stroke();
-        }
-
-        // 3. Draw Level Orbs
-        ctx.fillStyle = '#ffd700';
-        for(let i=0; i < State.pet.level; i++) {
-            ctx.beginPath();
-            ctx.arc(-15 + (i * 15), size + 10, 3, 0, Math.PI * 2);
-            ctx.fill();
-        }
-        
-        ctx.restore();
-    }
-draw: (ctx) => {
-        if(!State.boss.active) return;
-        const b = State.boss;
-        const time = Date.now() / 1000;
-        
-        ctx.save();
-        ctx.translate(b.x, b.y);
-        
-        // 1. BOSS HEALTH BAR (Floating above boss)
-        ctx.fillStyle = 'rgba(255,0,0,0.3)'; ctx.fillRect(-60, -80, 120, 8);
-        ctx.fillStyle = '#f00'; ctx.shadowBlur = 10; ctx.shadowColor = '#f00';
-        ctx.fillRect(-60, -80, 120 * (b.hp/b.maxHp), 8);
+        ctx.restore(); 
         ctx.shadowBlur = 0;
 
-        // 2. OUTER MECHANICAL RINGS (Rotating)
-        ctx.strokeStyle = b.type === 2 ? '#ff3131' : '#00f3ff';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(0, 0, 60 + Math.sin(time*2)*5, time, time + Math.PI*1.5);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(0, 0, 70, -time*1.5, -time*1.5 + Math.PI*0.5);
-        ctx.stroke();
-
-        // 3. CORE BODY WITH DAMAGE FLASH
-        // If the boss was just hit, make it flicker white
-        if (b.hp < b.lastHp) { ctx.filter = 'brightness(5)'; b.lastHp = b.hp; setTimeout(()=>b.lastFlash=0, 50); }
-        
-        ctx.shadowBlur = 20;
-        ctx.shadowColor = b.type === 2 ? '#f0f' : '#ff3131';
-        ctx.fillStyle = '#000';
-        ctx.strokeStyle = '#fff';
-        
-        // Geometric Body (Hexagon)
-        ctx.beginPath();
-        for(let i=0; i<6; i++) {
-            let a = (Math.PI*2/6)*i + (time/2);
-            let r = 40 + Math.sin(time*5)*2;
-            ctx.lineTo(Math.cos(a)*r, Math.sin(a)*r);
-        }
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        // 4. THE "EYE"
-        ctx.fillStyle = b.hp < b.maxHp * 0.3 ? '#f00' : '#fff'; // Turns red when low health
-        ctx.beginPath();
-        ctx.arc(0, 0, 15 + Math.sin(time*10)*2, 0, Math.PI*2);
-        ctx.fill();
-        
-        ctx.restore();
-        ctx.filter = 'none';
-    }
-
+        // --- 4. DRAW PET & BOSS ---
+        PetSystem.draw(ctx);
+        BossSystem.draw(ctx);
 
         // --- 5. ENEMIES ---
         Game.enemies.forEach(e => {
             if(e.type === 'word') {
                 ctx.save(); ctx.translate(e.x, e.y);
-// This makes all words Neon Blue, and only Elites Gold.
-const color = e.isElite ? '#ffd700' : '#00f3ff';
+                const color = e.isElite ? '#ffd700' : '#00f3ff';
                 ctx.shadowBlur = 10; ctx.shadowColor = color; ctx.strokeStyle = color; ctx.lineWidth = 2;
                 ctx.fillStyle = 'rgba(0,0,0,0.85)'; ctx.beginPath();
                 ctx.strokeRect(-e.w/2, -e.h/2, e.w, e.h); ctx.fillRect(-e.w/2, -e.h/2, e.w, e.h);
@@ -1319,9 +1264,10 @@ const color = e.isElite ? '#ffd700' : '#00f3ff';
             if(p.type === 'text') { ctx.shadowBlur=5; ctx.shadowColor=p.color; ctx.fillStyle=p.color; ctx.font='bold 20px Orbitron'; ctx.fillText(p.text, p.x, p.y); }
             else { ctx.globalAlpha=p.life/30; ctx.fillStyle=p.color; ctx.beginPath(); ctx.arc(p.x, p.y, Math.random()*3, 0, Math.PI*2); ctx.fill(); }
         });
-        ctx.globalAlpha = 1; ctx.shadowBlur = 0;
+        ctx.globalAlpha = 1; 
+        ctx.shadowBlur = 0;
     },
-    
+
     bgLoop: () => { if(!Game.active) Game.draw(); requestAnimationFrame(Game.bgLoop); },
     loop: () => { if(Game.active) { Game.update(); Game.draw(); requestAnimationFrame(Game.loop); } },
     
@@ -1369,29 +1315,75 @@ const UI = {
 
     openShop: () => { document.getElementById('main-menu').classList.add('hidden'); document.getElementById('shop-screen').classList.remove('hidden'); UI.renderShop('ships'); },
     closeShop: () => { document.getElementById('shop-screen').classList.add('hidden'); document.getElementById('main-menu').classList.remove('hidden'); },
-    renderShop: (cat) => {
-        const grid = document.getElementById('shop-grid'); grid.innerHTML = '';
+renderShop: (cat) => {
+        const grid = document.getElementById('shop-grid'); 
+        grid.innerHTML = '';
+        
         ShopItems[cat].forEach(item => {
-            const card = document.createElement('div'); card.className = 'item-card';
+            const card = document.createElement('div'); 
+            card.className = 'item-card';
+            
+            // 1. INITIALIZE VARIABLES FIRST (Fixes the ReferenceError)
             let owned = false, equipped = false, locked = false;
+
+            // 2. NOW RUN LOGIC CHECKS
+if(cat==='pets') {
+                const type = item.id.split('_')[0]; // drone, wisp, or cube
+                const level = parseInt(item.id.split('_')[1]);
+
+                // If player already has a different type, lock this one out
+                if(State.pet.type !== 'none' && State.pet.type !== type) {
+                    locked = true;
+                } else {
+                    // Lock levels higher than current + 1
+                    if(level > State.pet.level + 1) locked = true;
+                    // Mark as owned if at or below current level
+if(cat==='pets') {
+                const type = item.id.split('_')[0]; 
+                const level = parseInt(item.id.split('_')[1]);
+
+                // 1. If player has chosen a DIFFERENT type, hide this path
+                if(State.pet.type !== 'none' && State.pet.type !== type) {
+                    locked = true;
+                } 
+                // 2. Linear progression: Must buy Level 1 before Level 2, etc.
+                else if(level > State.pet.level + 1) {
+                    locked = true;
+                }
+                // 3. Mark as owned if already purchased
+                if(State.pet.type === type && State.pet.level >= level) {
+                    owned = true;
+                }
+            }
+            }
+            else if(cat==='ships') { 
+                if(State.ownedShips.includes(item.id)) owned=true; 
+                if(State.currentShip===item.id) equipped=true; 
+            }
+            else if(cat==='weapons') { 
+                if(State.weapons.includes(item.id)) owned=true; 
+                if(State.currentWeapon===item.id) equipped=true; 
+            }
+            else if(cat==='mods') { 
+                if(item.id==='hp1' && State.upgrades.maxHp>=4) owned=true; 
+                if(item.id==='hp2' && State.upgrades.maxHp>=5) owned=true; 
+                if(item.id==='scav' && State.upgrades.scavenger) owned=true; 
+                if(item.id==='magnet' && State.upgrades.magnet) owned=true; 
+            }
+
+            // General Rank/XP Locks
             if(item.id === 'titan' && State.totalXp < 5000) locked = true;
             if(item.id === 'phantom' && State.totalXp < 15000) locked = true;
             if(item.id === 'magnet' && State.totalXp < 50000) locked = true;
             if(item.id === 'plasma' && State.totalXp < 120000) locked = true;
-            if(cat==='ships') { if(State.ownedShips.includes(item.id)) owned=true; if(State.currentShip===item.id) equipped=true; }
-           // Add this check inside the UI.renderShop loop
-else if(cat==='pets') {
-    if(item.id==='pet_lvl2' && State.pet.level >= 2) owned=true;
-    if(item.id==='pet_lvl3' && State.pet.level >= 3) owned=true;
-}
-            else if(cat==='weapons') { if(State.weapons.includes(item.id)) owned=true; if(State.currentWeapon===item.id) equipped=true; }
-            else if(cat==='mods') { if(item.id==='hp1' && State.upgrades.maxHp>=4) owned=true; if(item.id==='hp2' && State.upgrades.maxHp>=5) owned=true; if(item.id==='scav' && State.upgrades.scavenger) owned=true; if(item.id==='magnet' && State.upgrades.magnet) owned=true; }
             
+            // 3. DRAW BUTTONS
             let btn = '';
             if(locked) btn = `<button style="color:#555; border-color:#555;" disabled>LOCKED</button>`;
             else if(equipped) btn = `<button style="color:#555; border-color:#555;" disabled>EQUIPPED</button>`;
             else if(owned) btn = `<button style="color:#0f0; border-color:#0f0;" onclick="UI.equip('${cat}','${item.id}')">EQUIP</button>`;
             else btn = `<button style="color:var(--neon-gold); border-color:var(--neon-gold);" onclick="UI.buy('${cat}','${item.id}',${item.cost})">BUY</button>`;
+            
             card.innerHTML = `<div><h3>${item.name}</h3><p>${item.desc}</p></div><div><div class="price-tag">${owned?'OWNED':item.cost+' CR'}</div>${btn}</div>`;
             grid.appendChild(card);
         });
@@ -1405,11 +1397,19 @@ buy: (cat, id, cost) => {
             if (cat === 'ships') State.ownedShips.push(id);
             if (cat === 'weapons') State.weapons.push(id);
             
-            // Handle Pet Evolution
-            if (cat === 'pets') {
-                if (id === 'pet_lvl2') State.pet.level = 2;
-                if (id === 'pet_lvl3') State.pet.level = 3;
-                State.pet.active = true; 
+if (cat === 'pets') {
+                const type = id.split('_')[0];
+                const level = parseInt(id.split('_')[1]);
+
+                State.pet.active = true;
+                State.pet.type = type;
+                State.pet.level = level;
+
+                if (level === 1) {
+                    VoiceSys.speak(type.toUpperCase() + " CORE ACTIVATED.");
+                } else {
+                    VoiceSys.speak("EVOLUTION COMPLETE.");
+                }
             }
             
             // Handle Mods (Hull Upgrades, Magnet, etc)
